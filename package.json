@@ -2,7 +2,7 @@
   "name": "@rhinestone/core-modules",
   "version": "1.0.0",
   "description": "Rhinestone Core Modules for Smart Accounts",
-  "license": "GPL-3.0",
+  "license": "MIT",
   "author": {
     "name": "Rhinestone",
     "url": "https://www.rhinestone.dev"
