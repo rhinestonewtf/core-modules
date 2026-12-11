@@ -549,4 +549,66 @@ contract HookMultiPlexerTest is BaseTest {
     modifier whenExecutionIsBatched() {
         _;
     }
+
+    function test_PreCheckRevertWhen_ExecutionCalldataIsNotCanonical() public {
+        test_OnInstallWhenAllOfTheHooksAreSortedAndUnique();
+
+        bytes memory decoy = ExecutionLib.encodeSingle(address(1), 0, "");
+        bytes memory real = ExecutionLib.encodeSingle(
+            address(1), 1, abi.encodeCall(IERC20.transfer, (address(1), 1))
+        );
+        bytes memory msgData = abi.encodePacked(
+            IERC7579Account.execute.selector,
+            ModeLib.encodeSimpleSingle(),
+            uint256(0x40 + 0x20 + decoy.length),
+            decoy.length,
+            decoy,
+            real.length,
+            real
+        );
+
+        vm.expectRevert(HookMultiPlexerLib.NonCanonicalExecutionCalldata.selector);
+        hook.preCheck(address(1), 0, msgData);
+    }
+
+    function test_PreCheckWhenCallDataIsOnlyASelector() public {
+        test_OnInstallWhenAllOfTheHooksAreSortedAndUnique();
+
+        address msgSender = address(1);
+        bytes memory msgData = abi.encodeCall(
+            IERC7579Account.execute,
+            (
+                ModeLib.encodeSimpleSingle(),
+                ExecutionLib.encodeSingle(address(1), 0, abi.encodePacked(IERC20.transfer.selector))
+            )
+        );
+
+        address[] memory _hooks = _getHooks(true);
+        vm.expectCall(_hooks[5], 0, getPreCheckHookCallData(msgSender, 0, msgData), 1);
+        vm.expectCall(_hooks[6], 0, getPreCheckHookCallData(msgSender, 0, msgData), 1);
+
+        hook.preCheck(msgSender, 0, msgData);
+    }
+
+    function test_PreCheckWhenBatchCallDataIsOnlyASelector() public {
+        test_OnInstallWhenAllOfTheHooksAreSortedAndUnique();
+
+        Execution[] memory executions = new Execution[](1);
+        executions[0] = Execution({
+            target: address(1),
+            value: 0,
+            callData: abi.encodePacked(IERC20.transfer.selector)
+        });
+        address msgSender = address(1);
+        bytes memory msgData = abi.encodeCall(
+            IERC7579Account.execute,
+            (ModeLib.encodeSimpleBatch(), ExecutionLib.encodeBatch(executions))
+        );
+
+        address[] memory _hooks = _getHooks(true);
+        vm.expectCall(_hooks[5], 0, getPreCheckHookCallData(msgSender, 0, msgData), 1);
+        vm.expectCall(_hooks[6], 0, getPreCheckHookCallData(msgSender, 0, msgData), 1);
+
+        hook.preCheck(msgSender, 0, msgData);
+    }
 }

@@ -4,6 +4,7 @@ pragma solidity ^0.8.25;
 import { ERC7579HookDestruct } from "modulekit/Modules.sol";
 import { IERC7484 } from "modulekit/Interfaces.sol";
 import { MODULE_TYPE_EXECUTOR } from "modulekit/accounts/common/interfaces/IERC7579Module.sol";
+import { Execution } from "modulekit/accounts/erc7579/lib/ExecutionLib.sol";
 
 /**
  * @title RegistryHook
@@ -135,10 +136,40 @@ contract RegistryHook is ERC7579HookDestruct {
         override
         returns (bytes memory)
     {
-        // query the registry using stored attesters
+        _checkExecutor(account, msgSender);
+    }
+
+    function onExecuteBatchFromExecutor(
+        address account,
+        address msgSender,
+        Execution[] calldata
+    )
+        internal
+        virtual
+        override
+        returns (bytes memory)
+    {
+        _checkExecutor(account, msgSender);
+    }
+
+    function onExecuteDelegateCallFromExecutor(
+        address account,
+        address msgSender,
+        address,
+        bytes calldata
+    )
+        internal
+        virtual
+        override
+        returns (bytes memory)
+    {
+        _checkExecutor(account, msgSender);
+    }
+
+    function _checkExecutor(address account, address executor) internal view {
         IERC7484(registry[account]).checkForAccount({
             smartAccount: account,
-            module: msgSender,
+            module: executor,
             moduleType: MODULE_TYPE_EXECUTOR
         });
     }
