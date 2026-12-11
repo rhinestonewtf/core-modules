@@ -6,6 +6,14 @@ import { RegistryHook } from "src/RegistryHook/RegistryHook.sol";
 import { IERC7579Account } from "modulekit/accounts/common/interfaces/IERC7579Account.sol";
 import { IModule as IERC7579Module } from "modulekit/accounts/common/interfaces/IERC7579Module.sol";
 import { MockRegistry } from "test/mocks/MockRegistry.sol";
+import {
+    ModeLib,
+    CALLTYPE_DELEGATECALL,
+    EXECTYPE_DEFAULT,
+    MODE_DEFAULT,
+    ModePayload
+} from "modulekit/accounts/common/lib/ModeLib.sol";
+import { ExecutionLib, Execution } from "modulekit/accounts/erc7579/lib/ExecutionLib.sol";
 
 contract RegistryHookTest is BaseTest {
     /*//////////////////////////////////////////////////////////////////////////
@@ -205,5 +213,45 @@ contract RegistryHookTest is BaseTest {
 
     modifier whenFunctionIsExecuteFromExecutor() {
         _;
+    }
+
+    function test_PreCheckRevertWhen_BatchExecutorIsNotAttested() external {
+        test_OnInstallWhenModuleIsNotIntialized();
+
+        bytes memory msgData = abi.encodeCall(
+            IERC7579Account.executeFromExecutor,
+            (ModeLib.encodeSimpleBatch(), ExecutionLib.encodeBatch(new Execution[](1)))
+        );
+
+        vm.expectRevert();
+        hook.preCheck(address(0x420), 0, msgData);
+    }
+
+    function test_PreCheckWhenBatchExecutorIsAttested() external {
+        test_OnInstallWhenModuleIsNotIntialized();
+
+        bytes memory msgData = abi.encodeCall(
+            IERC7579Account.executeFromExecutor,
+            (ModeLib.encodeSimpleBatch(), ExecutionLib.encodeBatch(new Execution[](1)))
+        );
+
+        hook.preCheck(address(1), 0, msgData);
+    }
+
+    function test_PreCheckRevertWhen_DelegatecallExecutorIsNotAttested() external {
+        test_OnInstallWhenModuleIsNotIntialized();
+
+        bytes memory msgData = abi.encodeCall(
+            IERC7579Account.executeFromExecutor,
+            (
+                ModeLib.encode(
+                    CALLTYPE_DELEGATECALL, EXECTYPE_DEFAULT, MODE_DEFAULT, ModePayload.wrap(0x00)
+                ),
+                abi.encodePacked(address(1), "")
+            )
+        );
+
+        vm.expectRevert();
+        hook.preCheck(address(0x420), 0, msgData);
     }
 }

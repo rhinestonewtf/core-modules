@@ -420,6 +420,34 @@ contract ColdStorageHook is ERC7579HookDestruct, FlashloanLender {
         revert UnsupportedExecution();
     }
 
+    function onExecuteDelegateCall(
+        address,
+        address,
+        address,
+        bytes calldata
+    )
+        internal
+        virtual
+        override
+        returns (bytes memory)
+    {
+        revert UnsupportedExecution();
+    }
+
+    function onExecuteDelegateCallFromExecutor(
+        address,
+        address,
+        address,
+        bytes calldata
+    )
+        internal
+        virtual
+        override
+        returns (bytes memory)
+    {
+        revert UnsupportedExecution();
+    }
+
     /**
      * Execute from executor function was called on the account
      *

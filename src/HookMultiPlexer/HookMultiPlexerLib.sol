@@ -27,6 +27,7 @@ library HookMultiPlexerLib {
     error SubHookPreCheckError(address subHook);
     error SubHookPostCheckError(address subHook);
     error HooksNotSorted();
+    error NonCanonicalExecutionCalldata();
 
     using LibSort for uint256[];
     using HookMultiPlexerLib for *;
@@ -385,6 +386,10 @@ library HookMultiPlexerLib {
         internal
         view
     {
+        if (uint256(bytes32(msgData[36:68])) != 0x40) {
+            revert NonCanonicalExecutionCalldata();
+        }
+
         // get the length of the execution callData
         uint256 paramLen = uint256(bytes32(msgData[EXEC_OFFSET - 32:EXEC_OFFSET]));
 
@@ -403,7 +408,7 @@ library HookMultiPlexerLib {
             }
 
             // if there is callData, we need to check the targetSigHooks
-            if (callData.length > 4) {
+            if (callData.length >= 4) {
                 hooks.join($config.sigHooks[HookType.TARGET_SIG].sigHooks[bytes4(callData[:4])]);
             }
         } else if (calltype == CALLTYPE_BATCH) {
@@ -461,7 +466,7 @@ library HookMultiPlexerLib {
                 if (!targetSigHooksEnabled) return allHooks;
             }
             // if there is callData, we need to check the targetSigHooks
-            if (execution.callData.length > 4) {
+            if (execution.callData.length >= 4) {
                 targetSigsInBatch[i] = uint256(bytes32(execution.callData[:4]));
             }
         }
