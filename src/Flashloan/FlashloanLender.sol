@@ -106,15 +106,13 @@ abstract contract FlashloanLender is
         returns (bool)
     {
         // get the flashloan type
-        (FlashLoanType flashLoanType,,) = abi.decode(data, (FlashLoanType, bytes, bytes));
+        FlashLoanType flashLoanType = abi.decode(data, (FlashLoanType));
 
-        // cache the account and balance before
+        // cache the account
         address account = msg.sender;
-        uint256 balanceBefore;
 
         // transfer the token to the receiver
         if (flashLoanType == FlashLoanType.ERC721) {
-            balanceBefore = availableForFlashLoan({ token: token, tokenId: value }) ? 1 : 0;
             _execute(
                 msg.sender,
                 address(token),
@@ -122,7 +120,6 @@ abstract contract FlashloanLender is
                 abi.encodeCall(IERC721.transferFrom, (account, address(receiver), value))
             );
         } else if (flashLoanType == FlashLoanType.ERC20) {
-            balanceBefore = IERC20(token).balanceOf(account);
             IERC20(token).safeTransfer(msg.sender, address(receiver), value);
         } else {
             revert UnsupportedTokenType();

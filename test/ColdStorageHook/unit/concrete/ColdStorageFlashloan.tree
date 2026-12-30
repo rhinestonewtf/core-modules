@@ -38,7 +38,7 @@ ColdStorageFlashloan::getWhitelist
 
 
 ColdStorageFlashloan::getTokengatedTxHash
-└── it should return the tokengatedTxHash
+└── it should return the EIP-712 hash of the tokengatedTx
 
 
 ColdStorageFlashloan::onFlashLoan
@@ -47,10 +47,26 @@ ColdStorageFlashloan::onFlashLoan
 └── when the sender is allowed
     ├── when the signature is invalid
     │   └── it should revert
+    ├── when the signature was already used
+    │   └── it should revert
+    ├── when the signature is for another borrower
+    │   └── it should revert
+    ├── when the signature is for another lender
+    │   └── it should revert
+    ├── when the signature is for another account
+    │   └── it should revert
+    ├── when the signature is for another chain id
+    │   └── it should revert
+    ├── when the signature is for another fee
+    │   └── it should revert
     └── when the signature is valid
         ├── it should execute the flashloan
-        ├── it should increment the nonce
-        └── it should return the right hash
+        ├── it should increment the nonce of the lender
+        ├── it should return the right hash
+        ├── when the token is ERC20
+        │   └── it should approve the lender for the amount and fee
+        └── when the token is ERC721
+            └── it should approve the lender for the token id
 
 
 ColdStorageFlashloan::name
