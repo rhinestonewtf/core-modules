@@ -292,6 +292,10 @@ contract SocialRecovery is ERC7579ValidatorBase {
             }
         }
 
+        if (userOp.callData.length < 4) {
+            return VALIDATION_FAILED;
+        }
+
         // check if the execution is allowed
         bool isAllowedExecution;
         bytes4 selector = bytes4(userOp.callData[0:4]);
@@ -300,7 +304,10 @@ contract SocialRecovery is ERC7579ValidatorBase {
             // only single executions to installed validators are allowed
             isAllowedExecution = _decodeAndCheckExecution(account, userOp.callData);
         } else if (selector == IAccountExecute.executeUserOp.selector) {
-            if (bytes4(userOp.callData[4:8]) == IERC7579Account.execute.selector) {
+            if (
+                userOp.callData.length >= 8
+                    && bytes4(userOp.callData[4:8]) == IERC7579Account.execute.selector
+            ) {
                 // decode and check the execution
                 // only single executions to installed validators are allowed
                 isAllowedExecution = _decodeAndCheckExecution(account, userOp.callData[4:]);
@@ -337,6 +344,7 @@ contract SocialRecovery is ERC7579ValidatorBase {
 
     /**
      * Decodes and checks the execution
+     * @dev returns false if the execution is not canonically encoded or is out of bounds
      *
      * @param account address of the account
      * @param callData bytes calldata containing the call data
@@ -351,13 +359,22 @@ contract SocialRecovery is ERC7579ValidatorBase {
         view
         returns (bool isAllowedExecution)
     {
+        if (callData.length < 152 || uint256(bytes32(callData[36:68])) != 0x40) {
+            return false;
+        }
+
+        uint256 paramLen = uint256(bytes32(callData[68:100]));
+        if (paramLen < 52 || paramLen > callData.length - 100) {
+            return false;
+        }
+
         // get the mode and call type
         ModeCode mode = ModeCode.wrap(bytes32(callData[4:36]));
         CallType calltype = ModeLib.getCallType(mode);
 
         if (calltype == CALLTYPE_SINGLE) {
             // decode the calldata
-            (address to,,) = ExecutionLib.decodeSingle(callData[100:]);
+            (address to,,) = ExecutionLib.decodeSingle(callData[100:100 + paramLen]);
 
             // check if the module is installed as a validator
             return IERC7579Account(account).isModuleInstalled(TYPE_VALIDATOR, to, "");

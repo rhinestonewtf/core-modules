@@ -5,11 +5,13 @@ import { BaseTest } from "test/Base.t.sol";
 import { SocialRecovery, ERC7579ValidatorBase } from "src/SocialRecovery/SocialRecovery.sol";
 import { IERC7579Account } from "modulekit/accounts/common/interfaces/IERC7579Account.sol";
 import { IModule as IERC7579Module } from "modulekit/accounts/common/interfaces/IERC7579Module.sol";
+import { IAccountExecute } from "modulekit/external/ERC4337.sol";
 import { PackedUserOperation, getEmptyUserOperation } from "test/utils/ERC4337.sol";
 import { signUserOpHash as signHash } from "test/utils/Signature.sol";
 import { ModeLib } from "modulekit/accounts/common/lib/ModeLib.sol";
 import { ExecutionLib, Execution } from "modulekit/accounts/erc7579/lib/ExecutionLib.sol";
 import { MockAccount } from "test/mocks/MockAccount.sol";
+import { LibBytes } from "solady/utils/LibBytes.sol";
 import { LibSort } from "solady/utils/LibSort.sol";
 
 contract SocialRecoveryTest is BaseTest {
@@ -61,6 +63,38 @@ contract SocialRecoveryTest is BaseTest {
     /*//////////////////////////////////////////////////////////////////////////
                                       UTILS
     //////////////////////////////////////////////////////////////////////////*/
+
+    function validateSigned(bytes memory callData) internal returns (uint256) {
+        PackedUserOperation memory userOp = getEmptyUserOperation();
+        userOp.sender = address(mockAccount);
+        userOp.callData = callData;
+        bytes32 userOpHash = bytes32(keccak256("userOpHash"));
+
+        bytes memory signature1 = signHash(_guardianPks[0], userOpHash);
+        bytes memory signature2 = signHash(_guardianPks[1], userOpHash);
+        userOp.signature = abi.encodePacked(signature1, signature2);
+
+        return
+            ERC7579ValidatorBase.ValidationData.unwrap(validator.validateUserOp(userOp, userOpHash));
+    }
+
+    function wrapInExecuteUserOp(bytes memory callData) internal pure returns (bytes memory) {
+        return abi.encodePacked(IAccountExecute.executeUserOp.selector, callData);
+    }
+
+    function nonCanonicalOffsetCallData() internal pure returns (bytes memory) {
+        return abi.encodePacked(
+            IERC7579Account.execute.selector,
+            ModeLib.encodeSimpleSingle(),
+            uint256(0xa0),
+            uint256(52),
+            ExecutionLib.encodeSingle(address(1), 0, ""),
+            bytes12(0),
+            uint256(52),
+            ExecutionLib.encodeSingle(address(0x420), 0, ""),
+            bytes12(0)
+        );
+    }
 
     function installForAccount(address account) internal {
         bytes memory data = abi.encode(_threshold, _guardians);
@@ -467,6 +501,33 @@ contract SocialRecoveryTest is BaseTest {
         assertEq(validationData, 1);
     }
 
+    function test_ValidateUserOpWhenTheCallDataIsTruncated()
+        public
+        whenThresholdIsSet
+        whenTheSignaturesAreValid
+        whenTheUniqueSignaturesAreGreaterThanThreshold
+    {
+        // it should return 1
+        installForAccount(address(mockAccount));
+
+        bytes memory full = abi.encodePacked(
+            IERC7579Account.execute.selector,
+            ModeLib.encodeSimpleSingle(),
+            uint256(0x40),
+            uint256(52),
+            ExecutionLib.encodeSingle(address(1), 0, "")
+        );
+        assertEq(full.length, 152);
+
+        for (uint256 i; i < full.length; i++) {
+            bytes memory truncated = LibBytes.slice(full, 0, i);
+            assertEq(validateSigned(truncated), 1);
+            assertEq(validateSigned(wrapInExecuteUserOp(truncated)), 1);
+        }
+        assertEq(validateSigned(full), 0);
+        assertEq(validateSigned(wrapInExecuteUserOp(full)), 0);
+    }
+
     function test_ValidateUserOpWhenExecutionTypeIsNotCallTypeSingle()
         public
         whenThresholdIsSet
@@ -494,6 +555,56 @@ contract SocialRecoveryTest is BaseTest {
         uint256 validationData =
             ERC7579ValidatorBase.ValidationData.unwrap(validator.validateUserOp(userOp, userOpHash));
         assertEq(validationData, 1);
+    }
+
+    function test_ValidateUserOpWhenTheExecutionOffsetIsNotCanonical()
+        public
+        whenThresholdIsSet
+        whenTheSignaturesAreValid
+        whenTheUniqueSignaturesAreGreaterThanThreshold
+        whenExecutionTypeIsCallTypeSingle
+    {
+        // it should return 1
+        installForAccount(address(mockAccount));
+
+        assertEq(validateSigned(nonCanonicalOffsetCallData()), 1);
+    }
+
+    function test_ValidateUserOpWhenTheExecutionOffsetIsNotCanonical_ExecuteUserOp()
+        public
+        whenThresholdIsSet
+        whenTheSignaturesAreValid
+        whenTheUniqueSignaturesAreGreaterThanThreshold
+        whenExecutionTypeIsCallTypeSingle
+    {
+        // it should return 1
+        installForAccount(address(mockAccount));
+
+        assertEq(validateSigned(wrapInExecuteUserOp(nonCanonicalOffsetCallData())), 1);
+    }
+
+    function test_ValidateUserOpWhenTheExecutionLengthIsOutOfBounds()
+        public
+        whenThresholdIsSet
+        whenTheSignaturesAreValid
+        whenTheUniqueSignaturesAreGreaterThanThreshold
+        whenExecutionTypeIsCallTypeSingle
+    {
+        // it should return 1
+        installForAccount(address(mockAccount));
+
+        uint256[5] memory lengths = [uint256(0), 51, 53, type(uint256).max - 99, type(uint256).max];
+        for (uint256 i; i < lengths.length; i++) {
+            bytes memory callData = abi.encodePacked(
+                IERC7579Account.execute.selector,
+                ModeLib.encodeSimpleSingle(),
+                uint256(0x40),
+                lengths[i],
+                ExecutionLib.encodeSingle(address(1), 0, "")
+            );
+            assertEq(validateSigned(callData), 1);
+            assertEq(validateSigned(wrapInExecuteUserOp(callData)), 1);
+        }
     }
 
     function test_ValidateUserOpWhenExecutionTargetIsNotAnInstalledValidator()
@@ -550,6 +661,24 @@ contract SocialRecoveryTest is BaseTest {
         uint256 validationData =
             ERC7579ValidatorBase.ValidationData.unwrap(validator.validateUserOp(userOp, userOpHash));
         assertEq(validationData, 0);
+    }
+
+    function test_ValidateUserOpWhenTheExecutionIsWrappedInExecuteUserOp()
+        public
+        whenThresholdIsSet
+        whenTheSignaturesAreValid
+        whenTheUniqueSignaturesAreGreaterThanThreshold
+        whenExecutionTypeIsCallTypeSingle
+    {
+        // it should return 0
+        installForAccount(address(mockAccount));
+
+        bytes memory callData = abi.encodeCall(
+            IERC7579Account.execute,
+            (ModeLib.encodeSimpleSingle(), ExecutionLib.encodeSingle(address(1), 1, "data"))
+        );
+        assertEq(validateSigned(callData), 0);
+        assertEq(validateSigned(wrapInExecuteUserOp(callData)), 0);
     }
 
     function test_IsValidSignatureWithSenderShouldRevert() public {
