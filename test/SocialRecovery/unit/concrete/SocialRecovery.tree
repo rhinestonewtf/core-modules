@@ -86,12 +86,20 @@ SocialRecovery::validateUserOp
         ├── when the unique signatures are less than threshold
         │   └── it should return 1
         └── when the unique signatures are greater than threshold
+            ├── when the call data is truncated
+            │   └── it should return 1
             ├── when execution type is not CallType Single
             │   └── it should return 1
             └── when execution type is CallType Single
+                ├── when the execution offset is not canonical
+                │   └── it should return 1
+                ├── when the execution length is out of bounds
+                │   └── it should return 1
                 ├── when execution target is not an installed validator
                 │   └── it should return 1
-                └── when execution target is an installed validator
+                ├── when execution target is an installed validator
+                │   └── it should return 0
+                └── when the execution is wrapped in executeUserOp
                     └── it should return 0
 
 
